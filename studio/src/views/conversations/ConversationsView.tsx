@@ -45,6 +45,8 @@ import type { HarnessId } from '@shared/types';
 import { ProjectContextMenu, type ProjectCtxMenuState } from '@/views/projects/ProjectContextMenu';
 import { ProjectModals } from '@/views/projects/ProjectModals';
 import { useProjectActions } from '@/views/projects/useProjectActions';
+import { ArchiveSpaceBanner, QuarantineSpaceBanner } from './SpaceBanners';
+import { ProjectBatchActionBar } from './ProjectBatchActionBar';
 import type { ProjectGroup, SortField } from './types';
 import { ProjectTreeSidebar } from './ProjectTreeSidebar';
 import { SelectedProjectBanner } from './SelectedProjectBanner';
@@ -1283,106 +1285,23 @@ export function ConversationsView({
         >
           {/* Archive Space Banner */}
           {projStatusFilter === 'archived' && deepHits === null && (
-            <div className="rounded-2xl border border-teal-500/25 bg-teal-500/[0.06] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <FolderMinus size={15} weight="duotone" className="text-teal-600 dark:text-teal-400 shrink-0" />
-                <span className="text-[var(--ink-secondary)]">
-                  <strong className="text-[var(--ink-primary)]">Harness 原生归档箱</strong>
-                  {' · '}集中展示 Antigravity / Codex / DeepSeek / T3 Code 中已归档的会话与项目（共{' '}
-                  <strong className="font-mono">{baseFiltered.length}</strong> 条归档会话），悬浮或勾选可一键取消归档
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSwitchSpace('all')}
-                className="btn-secondary h-7 px-2.5 rounded-lg text-[11px] shrink-0"
-              >
-                返回活跃项目
-              </button>
-            </div>
+            <ArchiveSpaceBanner convCount={baseFiltered.length} onBack={() => handleSwitchSpace('all')} />
           )}
 
           {/* Quarantine Box Banner & Isolated Projects */}
           {(projStatusFilter === 'quarantined' || statusFilter === 'quarantined') && deepHits === null && (
-            <div className="space-y-2.5">
-              <div className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <ShieldWarning size={16} weight="duotone" className="text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span className="text-[var(--ink-secondary)]">
-                    <strong className="text-[var(--ink-primary)]">安全隔离箱</strong>
-                    {' · '}已隔离项目 <strong className="font-mono">{quarantinedProjectsList.length}</strong> 个、会话{' '}
-                    <strong className="font-mono">{quarantinedConvsList.length}</strong> 条，均保留完整原记录，支持随时一键无损恢复
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {quarantinedCount > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy || projActions.projSaving}
-                      onClick={handleRestoreAllQuarantined}
-                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-medium inline-flex items-center gap-1 transition disabled:opacity-50"
-                    >
-                      <ArrowCounterClockwise size={12} /> 一键全部恢复
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchSpace('all')}
-                    className="btn-secondary h-7 px-2.5 rounded-lg text-[11px]"
-                  >
-                    返回活跃项目
-                  </button>
-                </div>
-              </div>
-
-              {quarantinedProjectsList.length > 0 && projectFilter === 'all' && (
-                <div className="surface-card rounded-2xl overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] bg-rose-500/[0.04] flex items-center justify-between text-xs">
-                    <span className="font-semibold inline-flex items-center gap-1.5">
-                      <Archive size={14} weight="duotone" className="text-rose-600 dark:text-rose-400" />
-                      已隔离的项目（{quarantinedProjectsList.length}）
-                    </span>
-                    <span className="text-[11px] text-[var(--ink-muted)]">独立于下方隔离会话列表，可直接恢复目录与记录</span>
-                  </div>
-                  <div className="divide-y divide-[var(--border-subtle)]">
-                    {quarantinedProjectsList.map((qp) => (
-                      <div key={qp.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-[var(--bg-subtle)]/60">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-rose-500/12 text-rose-600 dark:text-rose-400 shrink-0">
-                              隔离项目
-                            </span>
-                            <span className="font-semibold truncate">{qp.display_name || qp.folder_name}</span>
-                            <span className="text-[10.5px] font-mono text-[var(--ink-muted)] shrink-0">
-                              {qp.conversation_count || 0} 条会话
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-mono text-[var(--ink-muted)] truncate mt-0.5">{qp.path}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={projActions.projSaving}
-                            onClick={() => projActions.runProjectLifecycle(qp, 'restore')}
-                            className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-medium inline-flex items-center gap-1 transition disabled:opacity-50"
-                          >
-                            <ArrowCounterClockwise size={12} /> 无损恢复
-                          </button>
-                          <button
-                            type="button"
-                            disabled={projActions.projSaving}
-                            onClick={() => projActions.openLifecycleModal('delete', qp)}
-                            className="h-7 px-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-[11px] inline-flex items-center gap-1 transition disabled:opacity-50"
-                          >
-                            <Trash size={12} /> 删除
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <QuarantineSpaceBanner
+              quarantinedProjects={quarantinedProjectsList}
+              quarantinedConvCount={quarantinedConvsList.length}
+              quarantinedCount={quarantinedCount}
+              showProjectList={projectFilter === 'all'}
+              busy={busy}
+              saving={projActions.projSaving}
+              onRestoreAll={handleRestoreAllQuarantined}
+              onBack={() => handleSwitchSpace('all')}
+              onRestoreProject={(qp) => projActions.runProjectLifecycle(qp, 'restore')}
+              onDeleteProject={(qp) => projActions.openLifecycleModal('delete', qp)}
+            />
           )}
 
           {/* Focused Project Action Banner (when a specific project is selected) */}
@@ -1648,109 +1567,19 @@ export function ConversationsView({
       />
 
       {/* Floating Multi-Select Project Action Bar */}
-      {selectedProjectsList.length > 0 && selectedUids.size === 0 && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-[var(--ink-primary)] text-[var(--bg-surface)] shadow-2xl border border-white/15 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold inline-flex items-center gap-1.5 pr-2 border-r border-white/20">
-            <CheckSquare size={15} weight="fill" className="text-indigo-400" />
-            已选 <strong className="tabular-nums">{selectedProjectsList.length}</strong> 个项目
-            <span className="text-[10.5px] opacity-75 font-mono">
-              ({selectedProjectsList.reduce((acc, p) => acc + (p.conversation_count || 0), 0)} 话)
-            </span>
-          </span>
-
-          <button
-            type="button"
-            disabled={projActions.projSaving}
-            onClick={() => setSelectedProjectIds(new Set(orderedSelectableGroups.map((g) => g.id)))}
-            className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition"
-          >
-            全选({orderedSelectableGroups.length})
-          </button>
-
-          {selectedProjectsList.some((p) => p.status === 'inactive') && (
-            <button
-              type="button"
-              disabled={projActions.projSaving}
-              onClick={() => handleBatchProjectAction('wake')}
-              className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-medium inline-flex items-center gap-1 transition disabled:opacity-50"
-            >
-              <ArrowCounterClockwise size={13} /> 批量唤醒
-            </button>
-          )}
-
-          {selectedProjectsList.some((p) => p.status !== 'inactive' && p.status !== 'quarantined') && (
-            <button
-              type="button"
-              disabled={projActions.projSaving}
-              onClick={() => handleBatchProjectAction('sleep')}
-              className="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white font-medium inline-flex items-center gap-1 transition disabled:opacity-50"
-            >
-              <Moon size={13} /> 批量休眠
-            </button>
-          )}
-
-          {selectedProjectsList.some((p) => p.status !== 'archived' && p.status !== 'inactive') && (
-            <button
-              type="button"
-              disabled={projActions.projSaving}
-              onClick={() => handleBatchProjectAction('archive')}
-              className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 inline-flex items-center gap-1 transition disabled:opacity-50"
-            >
-              <FolderMinus size={13} /> 归档
-            </button>
-          )}
-
-          {selectedProjectsList.some((p) => p.status === 'quarantined') && (
-            <button
-              type="button"
-              disabled={projActions.projSaving}
-              onClick={() => handleBatchProjectAction('restore')}
-              className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white inline-flex items-center gap-1 transition disabled:opacity-50"
-            >
-              <ArrowCounterClockwise size={13} /> 恢复
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={projActions.projSaving}
-            onClick={() => projActions.openLifecycleModal('quarantine', selectedProjectsList)}
-            className="px-2.5 py-1 rounded-lg bg-amber-500/85 hover:bg-amber-600 text-white inline-flex items-center gap-1 transition disabled:opacity-50"
-          >
-            <Archive size={13} /> 隔离
-          </button>
-
-          <button
-            type="button"
-            disabled={projActions.projSaving}
-            onClick={() => projActions.openLifecycleModal('delete', selectedProjectsList)}
-            className="px-2.5 py-1 rounded-lg bg-rose-500/85 hover:bg-rose-600 text-white inline-flex items-center gap-1 transition disabled:opacity-50"
-          >
-            <Trash size={13} /> 安全删除
-          </button>
-
-          <button
-            type="button"
-            disabled={projActions.projSaving}
-            onClick={() => projActions.openLifecycleModal('purge', selectedProjectsList)}
-            title="永久删除选中项目的磁盘文件夹及三端会话记录（不可撤销）"
-            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1 shadow-sm transition disabled:opacity-50"
-          >
-            <Trash size={13} weight="fill" /> 彻底删除
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedProjectIds(new Set());
-              setProjSelectMode(false);
-            }}
-            className="p-1 rounded-lg hover:bg-white/15 opacity-75 hover:opacity-100"
-            title="清空多选项目"
-          >
-            <X size={14} />
-          </button>
-        </div>
+      {selectedUids.size === 0 && (
+        <ProjectBatchActionBar
+          selectedProjects={selectedProjectsList}
+          totalSelectableCount={orderedSelectableGroups.length}
+          saving={projActions.projSaving}
+          onSelectAll={() => setSelectedProjectIds(new Set(orderedSelectableGroups.map((g) => g.id)))}
+          onBatchAction={handleBatchProjectAction}
+          onOpenLifecycleModal={(mode, projs) => projActions.openLifecycleModal(mode, projs)}
+          onClear={() => {
+            setSelectedProjectIds(new Set());
+            setProjSelectMode(false);
+          }}
+        />
       )}
 
       <MoveConversationsModal

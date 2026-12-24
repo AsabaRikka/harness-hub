@@ -2,24 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowSquareOut,
   ArrowsClockwise,
-  ArrowUUpLeft,
-  ChatCircleText,
-  Check,
   CheckCircle,
   CloudArrowDown,
-  Copy,
   LinkSimple,
-  Lock,
   MagnifyingGlass,
   PaperPlaneTilt,
-  Pause,
   Play,
   Plugs,
   Plus,
-  Robot,
   Trash,
   User,
-  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import {
@@ -34,6 +26,10 @@ import {
 } from '@/lib/hubApi';
 import { getActiveNodeId } from '@/lib/nodeContext';
 import { classifyProjectSpace } from '@/lib/projectSpace';
+import { BASE_COLUMNS, CLOSED_COLUMN } from './taskboard/constants';
+import { TaskRunnerBar } from './taskboard/TaskRunnerBar';
+import { TaskCard } from './taskboard/TaskCard';
+import { CreateTaskModal, ImportIssuesModal, McpConnectModal } from './taskboard/TaskModals';
 
 interface Props {
   hubIndex: HubIndex | null;
@@ -42,35 +38,6 @@ interface Props {
   onCountsChanged?: (counts: TaskBoardCounts) => void;
   onOpenConversation?: (uid: string, nodeId?: string) => void;
 }
-
-const BASE_COLUMNS: Array<{
-  id: TaskStatus;
-  label: string;
-  hint: string;
-  dotClass: string;
-  headerBg: string;
-}> = [
-  { id: 'backlog', label: '暂存', hint: 'AI 不主动领取', dotClass: 'bg-slate-400', headerBg: 'bg-slate-500/5' },
-  { id: 'todo', label: '待办', hint: '可被自动巡回认领', dotClass: 'bg-sky-500', headerBg: 'bg-sky-500/8' },
-  { id: 'doing', label: '进行中', hint: 'Codex 施工中', dotClass: 'bg-amber-500', headerBg: 'bg-amber-500/8' },
-  { id: 'review', label: '待验收', hint: '等待人工点头', dotClass: 'bg-violet-500', headerBg: 'bg-violet-500/10' },
-  { id: 'done', label: '已完成', hint: '已通过验收', dotClass: 'bg-emerald-500', headerBg: 'bg-emerald-500/8' },
-];
-
-const CLOSED_COLUMN = {
-  id: 'closed' as TaskStatus,
-  label: '已关闭',
-  hint: '归档不执行',
-  dotClass: 'bg-zinc-400',
-  headerBg: 'bg-zinc-500/5',
-};
-
-const PRIO_STYLE: Record<TaskPriority, string> = {
-  P0: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
-  P1: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
-  P2: 'bg-sky-500/12 text-sky-700 dark:text-sky-400 border-sky-500/25',
-  P3: 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20',
-};
 
 export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged, onOpenConversation }: Props) {
   const [tasks, setTasks] = useState<HubTask[]>([]);
@@ -537,9 +504,6 @@ export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged
   }, [tasks]);
 
   const runnerCfg = runnerStatus?.config;
-  const pausedSec = runnerCfg?.paused_remaining_sec || 0;
-  const codexNodes = (runnerStatus?.nodes || []).filter((n) => n.online && n.has_codex);
-
   return (
     <div className="space-y-3.5">
       {/* Top Action & Filter Toolbar */}
@@ -638,129 +602,15 @@ export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged
       </div>
 
       {/* Codex Auto-Runner Control Bar */}
-      <div className="surface-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <button
-            type="button"
-            disabled={updatingRunner}
-            onClick={() =>
-              handleUpdateRunner(
-                { enabled: !runnerCfg?.enabled },
-                !runnerCfg?.enabled ? '已开启 Codex 后台自动巡回接单' : '已暂停 Codex 自动巡回'
-              )
-            }
-            className={`h-8 px-3 rounded-xl font-semibold inline-flex items-center gap-1.5 border transition ${
-              runnerCfg?.enabled
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
-                : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border-[var(--border-subtle)]'
-            }`}
-          >
-            <Robot size={15} weight="duotone" />
-            <span
-              className={`w-2 h-2 rounded-full ${
-                pausedSec > 0
-                  ? 'bg-amber-500 animate-pulse'
-                  : runnerCfg?.enabled
-                  ? 'bg-emerald-500 animate-pulse'
-                  : 'bg-slate-400'
-              }`}
-            />
-            <span>{runnerCfg?.enabled ? '自动巡回开启' : '自动巡回关闭'}</span>
-            {runnerCfg?.enabled ? <Pause size={12} /> : <Play size={12} />}
-          </button>
-
-          {pausedSec > 0 && (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px]">
-              <span>额度冷却中（剩余 {Math.ceil(pausedSec / 60)} 分钟）</span>
-              <button
-                type="button"
-                onClick={() => handleUpdateRunner({ resume_pause: true }, '已解除额度冷却')}
-                className="underline font-semibold"
-              >
-                立即恢复
-              </button>
-            </div>
-          )}
-
-          {hasRunningJobs && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-medium">
-              <ArrowsClockwise size={12} className="animate-spin" />
-              <span>
-                {(runnerStatus?.running_jobs || [])
-                  .map((j) => `#${j.task_id} 正在 @${j.node_name} 执行…`)
-                  .join(' · ') || 'Codex 执行中…'}
-              </span>
-            </div>
-          )}
-
-          {!hasRunningJobs && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-              <span>执行节点：</span>
-              {codexNodes.length === 0 ? (
-                <span className="text-amber-600 dark:text-amber-400">暂无在线 Codex 节点</span>
-              ) : (
-                codexNodes.map((n) => (
-                  <span
-                    key={n.id}
-                    className="px-2 py-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] font-mono"
-                  >
-                    {n.name} ({n.codex_version || 'codex'})
-                  </span>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <select
-            value={runnerCfg?.default_node_id || ''}
-            onChange={(e) => handleUpdateRunner({ default_node_id: e.target.value })}
-            title="首选执行节点"
-            className="h-8 px-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] outline-none"
-          >
-            <option value="">节点：按项目自动匹配</option>
-            {(runnerStatus?.nodes || []).map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.name} {n.online ? (n.has_codex ? '✓' : '(无codex)') : '(离线)'}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={runnerCfg?.poll_interval_sec || 60}
-            onChange={(e) => handleUpdateRunner({ poll_interval_sec: Number(e.target.value) })}
-            title="巡回间隔"
-            className="h-8 px-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] outline-none"
-          >
-            <option value={30}>每 30 秒巡回</option>
-            <option value={60}>每 1 分钟巡回</option>
-            <option value={180}>每 3 分钟巡回</option>
-            <option value={300}>每 5 分钟巡回</option>
-          </select>
-
-          <select
-            value={runnerCfg?.sandbox_mode || 'workspace-write'}
-            onChange={(e) => handleUpdateRunner({ sandbox_mode: e.target.value })}
-            title="Codex 沙箱权限"
-            className="h-8 px-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] outline-none"
-          >
-            <option value="workspace-write">工作区读写</option>
-            <option value="read-only">只读调研</option>
-            <option value="danger-full-access">完全权限</option>
-          </select>
-
-          <button
-            type="button"
-            disabled={dispatchingId !== null || counts.todo === 0}
-            onClick={() => handleDispatchTask(undefined)}
-            className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45 transition"
-          >
-            <Play size={12} weight="fill" />
-            <span>{dispatchingId === 'next' ? '派发中…' : '立即捞下一条跑'}</span>
-          </button>
-        </div>
-      </div>
+      <TaskRunnerBar
+        runnerStatus={runnerStatus}
+        counts={counts}
+        hasRunningJobs={hasRunningJobs}
+        updatingRunner={updatingRunner}
+        dispatchingId={dispatchingId}
+        onUpdateRunner={handleUpdateRunner}
+        onDispatchNext={() => handleDispatchTask(undefined)}
+      />
 
       {/* Kanban Columns */}
       <div
@@ -812,123 +662,19 @@ export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged
                   <div className="py-10 text-center text-[11px] text-[var(--ink-muted)] opacity-75">暂无卡片</div>
                 ) : (
                   colTasks.map((t) => (
-                    <div
+                    <TaskCard
                       key={t.id}
-                      draggable
-                      onDragStart={() => setDragTaskId(t.id)}
+                      task={t}
+                      dispatchingId={dispatchingId}
+                      onDragStart={(id) => setDragTaskId(id)}
                       onDragEnd={() => {
                         setDragTaskId(null);
                         setDragOverCol(null);
                       }}
-                      onClick={() => openTaskDrawer(t)}
-                      className={`group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 hover:bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] p-3 cursor-pointer transition space-y-2 ${
-                        t.is_blocked ? 'opacity-65' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-mono text-[10.5px] text-[var(--ink-muted)] shrink-0">#{t.id}</span>
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${PRIO_STYLE[t.priority]}`}>
-                            {t.priority}
-                          </span>
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--ink-secondary)] truncate">
-                            {t.project_key}
-                          </span>
-                        </div>
-                        {t.human_only && (
-                          <span
-                            title="人工保留：AI 自动认领跳过"
-                            className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0"
-                          >
-                            <User size={10} weight="fill" /> 人工
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-xs font-medium leading-snug text-[var(--ink-primary)] line-clamp-2">
-                        {t.title}
-                      </div>
-
-                      {t.run_state === 'running' && (
-                        <div className="inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium">
-                          <ArrowsClockwise size={11} className="animate-spin" /> Codex 正在施工…
-                        </div>
-                      )}
-                      {t.run_state === 'quota_paused' && (
-                        <div className="text-[10.5px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                          额度受限已暂挂待重试
-                        </div>
-                      )}
-                      {t.run_state === 'failed' && (
-                        <div className="text-[10.5px] px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400 truncate" title={t.last_run_error}>
-                          上次执行失败（点开看原因）
-                        </div>
-                      )}
-
-                      {t.is_blocked && (
-                        <div className="flex items-center gap-1 text-[10.5px] text-amber-600 dark:text-amber-400">
-                          <Lock size={11} />
-                          <span>等待 {t.blocking_ids.map((b) => `#${b}`).join(', ')}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px] text-[var(--ink-muted)]">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {t.assignee && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] font-mono truncate max-w-[100px]">
-                              @{t.assignee}
-                            </span>
-                          )}
-                          {(t.linked_convs?.length || 0) > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium shrink-0">
-                              {t.linked_convs!.length} 对话
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {t.comment_count > 0 && (
-                            <span className="inline-flex items-center gap-0.5 tabular-nums">
-                              <ChatCircleText size={11} /> {t.comment_count}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Quick Dispatch button on todo / backlog cards */}
-                      {(t.status === 'todo' || t.status === 'backlog') && !t.human_only && !t.is_blocked && t.run_state !== 'running' && (
-                        <div className="pt-1.5 border-t border-[var(--border-subtle)] flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            disabled={dispatchingId !== null}
-                            onClick={() => handleDispatchTask(t.id, t.target_node_id)}
-                            className="py-1 px-2.5 rounded-lg bg-indigo-600/12 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-[11px] font-semibold inline-flex items-center gap-1 transition disabled:opacity-50"
-                          >
-                            <Play size={11} weight="fill" />
-                            <span>{dispatchingId === t.id ? '启动中…' : '派给 Codex 跑'}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Review Quick Actions */}
-                      {t.status === 'review' && (
-                        <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => handleMoveStatus(t, 'done', `任务 #${t.id} 已验收通过`)}
-                            className="flex-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition"
-                          >
-                            <CheckCircle size={12} weight="fill" /> 通过验收
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleMoveStatus(t, 'todo', `任务 #${t.id} 已打回待办`)}
-                            className="py-1 px-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium inline-flex items-center gap-1 transition"
-                          >
-                            <ArrowUUpLeft size={11} /> 打回
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      onOpen={openTaskDrawer}
+                      onDispatch={handleDispatchTask}
+                      onMoveStatus={handleMoveStatus}
+                    />
                   ))
                 )}
               </div>
@@ -938,201 +684,42 @@ export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged
       </div>
 
       {/* Create Task Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreateTask}
-            className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-5 space-y-3.5"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">新建云端任务</h3>
-              <button type="button" onClick={() => setCreateOpen(false)} className="p-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">所属项目</label>
-                <input
-                  list="taskboard-project-list"
-                  value={newProj}
-                  onChange={(e) => setNewProj(e.target.value)}
-                  placeholder="项目名或目录名"
-                  className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                />
-                <datalist id="taskboard-project-list">
-                  {projectOptions.map((o) => (
-                    <option key={o.key} value={o.key}>{o.label}</option>
-                  ))}
-                </datalist>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">初始列</label>
-                  <select
-                    value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value as 'todo' | 'backlog')}
-                    className="w-full h-9 px-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                  >
-                    <option value="todo">待办 (todo)</option>
-                    <option value="backlog">暂存 (backlog)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">优先级</label>
-                  <select
-                    value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as TaskPriority)}
-                    className="w-full h-9 px-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                  >
-                    <option value="P0">P0 紧急</option>
-                    <option value="P1">P1 高</option>
-                    <option value="P2">P2 中</option>
-                    <option value="P3">P3 低</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">任务标题 *</label>
-              <input
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="用一句话描述要做什么，以及验收标准"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">任务说明 / 边界约束</label>
-              <textarea
-                rows={3}
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                placeholder="可选：关键文件路径、预期行为或不要触碰的模块"
-                className="w-full px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none resize-y"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">前置依赖（任务 ID，逗号分隔）</label>
-                <input
-                  value={newWaitsText}
-                  onChange={(e) => setNewWaitsText(e.target.value)}
-                  placeholder="例如: 1, 3"
-                  className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">标签（逗号分隔）</label>
-                <input
-                  value={newTagsText}
-                  onChange={(e) => setNewTagsText(e.target.value)}
-                  placeholder="例如: bug, ui, cloud"
-                  className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                <input type="checkbox" checked={newHumanOnly} onChange={(e) => setNewHumanOnly(e.target.checked)} className="accent-amber-500" />
-                <span>标记为「人工保留」（AI 自动认领时跳过）</span>
-              </label>
-
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setCreateOpen(false)} className="h-9 px-3.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium">
-                  取消
-                </button>
-                <button type="submit" disabled={submittingCreate} className="h-9 px-4 rounded-xl btn-primary text-xs font-semibold disabled:opacity-60">
-                  {submittingCreate ? '创建中…' : '创建任务'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      <CreateTaskModal
+        open={createOpen}
+        projectOptions={projectOptions}
+        newProj={newProj}
+        newTitle={newTitle}
+        newStatus={newStatus}
+        newPriority={newPriority}
+        newHumanOnly={newHumanOnly}
+        newWaitsText={newWaitsText}
+        newTagsText={newTagsText}
+        newDesc={newDesc}
+        submitting={submittingCreate}
+        setNewProj={setNewProj}
+        setNewTitle={setNewTitle}
+        setNewStatus={setNewStatus}
+        setNewPriority={setNewPriority}
+        setNewHumanOnly={setNewHumanOnly}
+        setNewWaitsText={setNewWaitsText}
+        setNewTagsText={setNewTagsText}
+        setNewDesc={setNewDesc}
+        onClose={() => setCreateOpen(false)}
+        onSubmit={handleCreateTask}
+      />
 
       {/* Import GitHub / Gitee Issues Modal */}
-      {issueOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleImportIssues}
-            className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-5 space-y-3.5"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold flex items-center gap-2">
-                <CloudArrowDown size={16} className="text-indigo-500" />
-                从 GitHub / Gitee 导入 Open Issues 到「暂存」
-              </h3>
-              <button type="button" onClick={() => setIssueOpen(false)} className="p-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]">
-                <X size={16} />
-              </button>
-            </div>
-
-            <p className="text-[11px] text-[var(--ink-muted)]">
-              只拉取 Open 状态 Issue，并按 Issue 编号自动去重导入到「暂存」列，确认要做了再拖进「待办」让 Codex 执行。
-            </p>
-
-            {gitProjectsWithRemote.length > 0 && (
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">快捷选择已有 Git 项目</label>
-                <select
-                  value={issueRepoUrl}
-                  onChange={(e) => {
-                    const url = e.target.value;
-                    setIssueRepoUrl(url);
-                    const matched = gitProjectsWithRemote.find((x) => x.remote === url);
-                    if (matched) setIssueProjKey(matched.p.folder_name);
-                  }}
-                  className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-                >
-                  {gitProjectsWithRemote.map(({ p, remote }) => (
-                    <option key={p.id} value={remote}>
-                      {p.display_name || p.folder_name} — {remote}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">仓库地址 *</label>
-              <input
-                required
-                value={issueRepoUrl}
-                onChange={(e) => setIssueRepoUrl(e.target.value)}
-                placeholder="https://github.com/owner/repo 或 https://gitee.com/owner/repo"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-mono outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">归属任务板项目名</label>
-              <input
-                list="taskboard-project-list"
-                value={issueProjKey}
-                onChange={(e) => setIssueProjKey(e.target.value)}
-                placeholder="留空自动使用仓库名"
-                className="w-full h-9 px-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setIssueOpen(false)} className="h-9 px-3.5 rounded-xl border border-[var(--border-subtle)] text-xs font-medium">
-                取消
-              </button>
-              <button type="submit" disabled={importingIssues} className="h-9 px-4 rounded-xl btn-primary text-xs font-semibold disabled:opacity-60">
-                {importingIssues ? '导入中…' : '一键导入到暂存'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <ImportIssuesModal
+        open={issueOpen}
+        gitProjects={gitProjectsWithRemote}
+        repoUrl={issueRepoUrl}
+        projKey={issueProjKey}
+        importing={importingIssues}
+        setRepoUrl={setIssueRepoUrl}
+        setProjKey={setIssueProjKey}
+        onClose={() => setIssueOpen(false)}
+        onSubmit={handleImportIssues}
+      />
 
       {/* Task Detail Drawer */}
       {activeTask && (
@@ -1471,101 +1058,14 @@ export function TaskboardView({ hubIndex, globalSearch, onToast, onCountsChanged
       )}
 
       {/* MCP Integration Modal */}
-      {mcpOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div role="dialog" className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Plugs size={18} className="text-indigo-500" weight="duotone" />
-                <h3 className="text-sm font-semibold">一键接入 P58 极薄云端 MCP（任务板 + L0/L1/L2）</h3>
-              </div>
-              <button type="button" onClick={() => setMcpOpen(false)} className="p-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-primary)]">
-                <X size={16} />
-              </button>
-            </div>
-
-            {mcpLoading || !mcpConfig ? (
-              <div className="py-10 text-center text-xs text-[var(--ink-muted)]">正在生成 MCP 接入配置…</div>
-            ) : (
-              <>
-                <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs space-y-1.5">
-                  <div className="font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
-                    <WarningCircle size={14} className="text-indigo-500" />
-                    <span>铁律：零向量库 / 零 Embedding 费 / AI 只能推进到「待验收 (review)」</span>
-                  </div>
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    除了直接使用上方的「Codex 自动巡回」由云端自动调度执行外，你也可以把下面地址配进 Antigravity / Codex / T3 Code，实现对话内按需查记忆与手动领单。
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">Streamable HTTP MCP Endpoint</span>
-                    <button type="button" onClick={() => copySnippet('url', mcpConfig.mcp_url)} className="inline-flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                      {copiedKey === 'url' ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedKey === 'url' ? '已复制' : '复制地址'}</span>
-                    </button>
-                  </div>
-                  <code className="block px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-mono">
-                    {mcpConfig.mcp_url}
-                  </code>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">通用 JSON 配置（Antigravity / T3 Code / Claude）</span>
-                    <button type="button" onClick={() => copySnippet('http', mcpConfig.http_config_json)} className="inline-flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                      {copiedKey === 'http' ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedKey === 'http' ? '已复制' : '复制 JSON'}</span>
-                    </button>
-                  </div>
-                  <pre className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-mono overflow-x-auto">
-                    {mcpConfig.http_config_json}
-                  </pre>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">Codex CLI 配置（~/.codex/config.toml）</span>
-                    <button type="button" onClick={() => copySnippet('toml', mcpConfig.codex_toml)} className="inline-flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                      {copiedKey === 'toml' ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedKey === 'toml' ? '已复制' : '复制 TOML'}</span>
-                    </button>
-                  </div>
-                  <pre className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-mono overflow-x-auto">
-                    {mcpConfig.codex_toml}
-                  </pre>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">Stdio 桥接兜底（仅支持本地 stdio 的客户端）</span>
-                    <button type="button" onClick={() => copySnippet('stdio', mcpConfig.stdio_config_json)} className="inline-flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                      {copiedKey === 'stdio' ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedKey === 'stdio' ? '已复制' : '复制 stdio 配置'}</span>
-                    </button>
-                  </div>
-                  <pre className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-mono overflow-x-auto">
-                    {mcpConfig.stdio_config_json}
-                  </pre>
-                </div>
-
-                <div className="space-y-1.5 pt-1">
-                  <div className="text-xs font-semibold">暴露的 6 个极薄工具</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {mcpConfig.tools.map((tool) => (
-                      <div key={tool.name} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-2.5">
-                        <div className="font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">{tool.name}</div>
-                        <div className="text-[11px] text-[var(--ink-muted)] mt-0.5 leading-snug">{tool.description}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <McpConnectModal
+        open={mcpOpen}
+        loading={mcpLoading}
+        config={mcpConfig}
+        copiedKey={copiedKey}
+        onCopy={copySnippet}
+        onClose={() => setMcpOpen(false)}
+      />
     </div>
   );
 }
