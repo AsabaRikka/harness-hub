@@ -6,7 +6,6 @@ import {
   CloudArrowDown,
   Moon,
   Sun,
-  CubeTransparent,
   FolderSimple,
   GitBranch,
   ArrowsLeftRight,
@@ -19,6 +18,7 @@ import {
   PlugsConnected,
   X,
 } from '@phosphor-icons/react';
+import { BrandLogo } from '@/components/BrandLogo';
 import {
   hubApi,
   type AgentWhoami,
@@ -496,9 +496,7 @@ export default function App() {
       <aside className="w-[248px] shrink-0 hidden lg:flex flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] sticky top-0 h-[100dvh]">
         {/* Brand */}
         <div className="px-5 h-16 border-b border-[var(--border-subtle)] flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-xl bg-[var(--cta-bg)] text-[var(--cta-fg)] flex items-center justify-center shadow-sm">
-            <CubeTransparent size={18} weight="duotone" />
-          </div>
+          <BrandLogo size={32} className="shrink-0 drop-shadow-xs" />
           <div className="leading-tight">
             <div className="text-sm font-bold tracking-tight">Harness 控制台</div>
             <div className="text-[10px] font-mono text-[var(--ink-muted)] truncate">Codex · AG · DS · T3 Code</div>

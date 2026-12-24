@@ -161,6 +161,7 @@ def _render_login_html() -> bytes:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Harness Hub · 云端控制台登录</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -198,7 +199,23 @@ def _render_login_html() -> bytes:
 </head>
 <body>
   <form class="card" id="f">
-    <span class="badge">Harness Hub Cloud Console</span>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+      <svg width="34" height="34" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+        <defs>
+          <linearGradient id="lb" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0F172A"/><stop offset="100%" stop-color="#13223E"/></linearGradient>
+          <linearGradient id="ll" x1="18" y1="14" x2="18" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+          <linearGradient id="lr" x1="46" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>
+          <linearGradient id="lm" x1="18" y1="32" x2="46" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34D399"/><stop offset="50%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lb)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5"/>
+        <rect x="15" y="14" width="7" height="36" rx="3.5" fill="url(#ll)"/>
+        <rect x="42" y="14" width="7" height="36" rx="3.5" fill="url(#lr)"/>
+        <rect x="19" y="28.5" width="26" height="7" rx="3.5" fill="url(#lm)"/>
+        <circle cx="32" cy="32" r="5.5" fill="#0F172A" stroke="#F8FAFC" stroke-width="2.4"/>
+        <circle cx="32" cy="32" r="2" fill="#34D399"/>
+      </svg>
+      <span class="badge" style="margin-bottom:0;">Harness Hub Cloud Console</span>
+    </div>
     <h1>云端总控台登录</h1>
     <p>已启用访问保护，请输入访问密码以查看云端会话库、项目记忆与 Tailscale 远程节点。</p>
     <label for="pw">访问密码</label>
