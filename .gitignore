@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node / Studio frontend
+studio/node_modules/
+studio/dist/
+studio/.vite/
+studio/.studio-data/
+
+# Local runtime state, caches, DBs & secrets
+data/
+backups/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+*.pb
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+GEMINI_HANDOFF.md
+.harness/
+PROJECT_SESSIONS.json
+PROJECT_SESSIONS.md
+PROJECT_SUMMARY.md
+sessions_export/

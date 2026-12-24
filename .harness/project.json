@@ -1,0 +1,15 @@
+{
+  "display_name": "Harness Hub 三端统一管理台（P58）",
+  "category": "AI工具与开发",
+  "collection": "",
+  "tags": [
+    "Python",
+    "前端/Web",
+    "Harness"
+  ],
+  "summary": "统一管理 Antigravity / Codex / Cherry Studio 的项目、跨端交接与瘦身备份迁移",
+  "status": "active",
+  "pinned": true,
+  "notes": "",
+  "updated_at": "2026-12-02T19:10:36"
+}
