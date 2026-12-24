@@ -161,7 +161,7 @@ def _render_login_html() -> bytes:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Harness Hub · 云端控制台登录</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -202,17 +202,14 @@ def _render_login_html() -> bytes:
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
       <svg width="34" height="34" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
         <defs>
-          <linearGradient id="lb" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0F172A"/><stop offset="100%" stop-color="#13223E"/></linearGradient>
-          <linearGradient id="ll" x1="18" y1="14" x2="18" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
-          <linearGradient id="lr" x1="46" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>
-          <linearGradient id="lm" x1="18" y1="32" x2="46" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34D399"/><stop offset="50%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#818CF8"/></linearGradient>
+          <linearGradient id="lb" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#1E1B4B"/><stop offset="48%" stop-color="#3730A3"/><stop offset="100%" stop-color="#0284C7"/></linearGradient>
+          <linearGradient id="la1" x1="13" y1="24" x2="49" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#E0E7FF" stop-opacity="0.25"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95"/></linearGradient>
+          <linearGradient id="la2" x1="51" y1="40" x2="15" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#99F6E4" stop-opacity="0.30"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95"/></linearGradient>
         </defs>
-        <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lb)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.5"/>
-        <rect x="15" y="14" width="7" height="36" rx="3.5" fill="url(#ll)"/>
-        <rect x="42" y="14" width="7" height="36" rx="3.5" fill="url(#lr)"/>
-        <rect x="19" y="28.5" width="26" height="7" rx="3.5" fill="url(#lm)"/>
-        <circle cx="32" cy="32" r="5.5" fill="#0F172A" stroke="#F8FAFC" stroke-width="2.4"/>
-        <circle cx="32" cy="32" r="2" fill="#34D399"/>
+        <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lb)"/>
+        <path d="M13.2 25.2A20 20 0 0 1 48.4 20.5" stroke="url(#la1)" stroke-width="4.2" stroke-linecap="round"/>
+        <path d="M50.8 38.8A20 20 0 0 1 15.6 43.5" stroke="url(#la2)" stroke-width="4.2" stroke-linecap="round"/>
+        <path d="M32 16.5C33.5 26 38 30.5 47.5 32C38 33.5 33.5 38 32 47.5C30.5 38 26 33.5 16.5 32C26 30.5 30.5 26 32 16.5Z" fill="#FFFFFF"/>
       </svg>
       <span class="badge" style="margin-bottom:0;">Harness Hub Cloud Console</span>
     </div>
