@@ -1,4 +1,4 @@
-# Harness 控制台 & 五端大一统框架（Unified Harness Console）
+# Harness 控制台与五端大一统框架
 
 > **一台电脑装了 Antigravity、Codex、Claude Code、DeepSeek Harness、Cherry Studio？**
 > 用一套「**三区目录宪章 + `~/.agents/` 唯一资产源 + 五端实时原生互通 + 统一 Web 控制台**」，把多端 AI Coding 工具彻底整合为一个井然有序、随时可跨电脑（Windows ↔ macOS）迁移的超级工作台。
@@ -31,7 +31,7 @@
 
 发布到 GitHub 后，任何 Windows / macOS 用户均可一行安装：
 ```bash
-npx skills add <your-github-user>/<your-repo> --skill harness-grand-unification
+npx skills add AsabaRikka/harness-hub --skill harness-grand-unification
 ```
 或在本地直接安装到唯一通用入口 `~/.agents/skills/`：
 ```bash
