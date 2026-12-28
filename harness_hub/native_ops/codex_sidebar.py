@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
 from ..journal import snapshot_files
 from ..native_sync import backup_sqlite_before_write
-from ..paths import is_subpath, normalize_path
+from ..paths import is_subpath, normalize_path, path_key
 from .protobuf_utils import _codex_root
 
 
@@ -187,4 +189,199 @@ def prune_codex_sidebar_projects(
         "global_sqlite_changes": gs_db_changes,
         "global_json_changes": json_changes,
         "total_project_ids": len(removed_ids),
+    }
+
+
+def ensure_codex_sidebar_project(
+    cfg: dict[str, Any],
+    project_path: str,
+    project_name: str = "",
+    *,
+    thread_ids: list[str] | None = None,
+    op_id: str = "",
+    snaps: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Ensure a woke/active project is registered in all 3 Codex Desktop sidebar stores.
+
+    Restores:
+      1. `state_5.sqlite` (`projects` & `project_roots`)
+      2. `.codex-global-state.sqlite` (`local-projects`, `project-order`, `thread-project-assignments`, `projectless-thread-ids`)
+      3. `.codex-global-state.json` mirror
+    """
+    norm_p = normalize_path(project_path)
+    if not norm_p:
+        return {"ok": False, "project_id": ""}
+    pk = path_key(norm_p)
+    label = (project_name or Path(norm_p).name).strip() or Path(norm_p).name
+    now_ms = int(time.time() * 1000)
+
+    cx_dir = _codex_root(cfg)
+    cx_db = Path(cfg.get("harnesses", {}).get("codex", {}).get("state_db", "") or (cx_dir / "state_5.sqlite"))
+    gs_json = cx_dir / ".codex-global-state.json"
+    gs_db = cx_dir / ".codex-global-state.sqlite"
+
+    pid = ""
+    matched_tids: list[str] = list(thread_ids or [])
+    db_added = False
+
+    # 1. state_5.sqlite (projects & project_roots + discover threads under norm_p)
+    if cx_db.is_file():
+        con = sqlite3.connect(str(cx_db), timeout=10.0)
+        try:
+            tables = {str(r[0]) for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if not matched_tids and "threads" in tables:
+                for tid, cwd_val in con.execute("SELECT id, cwd FROM threads").fetchall():
+                    if cwd_val and is_subpath(normalize_path(str(cwd_val)), norm_p):
+                        matched_tids.append(str(tid))
+            if "project_roots" in tables and "projects" in tables:
+                for exist_pid, rpath in con.execute("SELECT project_id, path FROM project_roots").fetchall():
+                    if rpath and path_key(normalize_path(str(rpath))) == pk:
+                        pid = str(exist_pid)
+                        break
+                if not pid:
+                    pid = str(uuid.uuid4())
+                    max_pos_row = con.execute("SELECT COALESCE(MAX(position), -1) FROM projects").fetchone()
+                    next_pos = int(max_pos_row[0]) + 1 if max_pos_row else 0
+                    backup_sqlite_before_write(str(cx_db), tag="wake_codex_proj")
+                    con.execute("BEGIN IMMEDIATE")
+                    con.execute(
+                        "INSERT OR IGNORE INTO projects (id, name, metadata, position, created_at_ms, updated_at_ms) VALUES (?, ?, '{}', ?, ?, ?)",
+                        (pid, label, next_pos, now_ms, now_ms),
+                    )
+                    con.execute(
+                        "INSERT OR IGNORE INTO project_roots (project_id, position, path) VALUES (?, 0, ?)",
+                        (pid, norm_p),
+                    )
+                    con.commit()
+                    db_added = True
+        finally:
+            con.close()
+
+    if not pid:
+        pid = str(uuid.uuid4())
+
+    def _upsert_gs_dict(gs: dict[str, Any]) -> int:
+        changed = 0
+        lp = gs.get("local-projects")
+        if not isinstance(lp, dict):
+            lp = {}
+        # Reuse existing pid if already present in local-projects for this path
+        existing_pid = ""
+        for k_pid, obj in lp.items():
+            if isinstance(obj, dict):
+                roots = obj.get("rootPaths") or []
+                if any(isinstance(r, str) and path_key(normalize_path(r)) == pk for r in roots):
+                    existing_pid = str(k_pid)
+                    break
+        use_pid = existing_pid or pid
+        if use_pid not in lp:
+            lp[use_pid] = {
+                "id": use_pid,
+                "name": label,
+                "rootPaths": [norm_p],
+                "createdAt": now_ms,
+                "updatedAt": now_ms,
+            }
+            gs["local-projects"] = lp
+            changed += 1
+
+        porder = gs.get("project-order")
+        if not isinstance(porder, list):
+            porder = []
+        if use_pid not in porder:
+            porder.insert(0, use_pid)
+            gs["project-order"] = porder
+            changed += 1
+
+        if matched_tids:
+            tpa = gs.get("thread-project-assignments")
+            if not isinstance(tpa, dict):
+                tpa = {}
+            tpa_changed = False
+            for tid in matched_tids:
+                cur = tpa.get(tid)
+                if not isinstance(cur, dict) or cur.get("projectId") != use_pid:
+                    tpa[tid] = {"projectId": use_pid, "projectKind": "local"}
+                    tpa_changed = True
+            if tpa_changed:
+                gs["thread-project-assignments"] = tpa
+                changed += 1
+
+            pl = gs.get("projectless-thread-ids")
+            if isinstance(pl, list):
+                tid_set = set(matched_tids)
+                new_pl = [x for x in pl if str(x) not in tid_set]
+                if len(new_pl) != len(pl):
+                    gs["projectless-thread-ids"] = new_pl
+                    changed += 1
+        return changed
+
+    gs_db_changes = 0
+    gs_json_changes = 0
+
+    # 2. .codex-global-state.sqlite
+    if gs_db.is_file():
+        con = sqlite3.connect(str(gs_db), timeout=10.0)
+        try:
+            tables = {str(r[0]) for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "settings" in tables:
+                target_keys = ("local-projects", "project-order", "thread-project-assignments", "projectless-thread-ids")
+                rows = con.execute(
+                    "SELECT key, value FROM settings WHERE scope = 'global' AND key IN (?, ?, ?, ?)",
+                    target_keys,
+                ).fetchall()
+                gs_view: dict[str, Any] = {}
+                existing_keys: set[str] = set()
+                for k, v_raw in rows:
+                    ks = str(k)
+                    existing_keys.add(ks)
+                    try:
+                        gs_view[ks] = json.loads(v_raw) if isinstance(v_raw, str) else v_raw
+                    except Exception:
+                        pass
+                before_copy = {k: json.dumps(v, ensure_ascii=False, sort_keys=True) for k, v in gs_view.items()}
+                gs_db_changes = _upsert_gs_dict(gs_view)
+                if gs_db_changes:
+                    backup_sqlite_before_write(str(gs_db), tag="wake_codex_gs")
+                    con.execute("BEGIN IMMEDIATE")
+                    for ks in target_keys:
+                        if ks not in gs_view:
+                            continue
+                        new_ser = json.dumps(gs_view[ks], ensure_ascii=False, sort_keys=True)
+                        if new_ser != before_copy.get(ks):
+                            val_str = json.dumps(gs_view[ks], ensure_ascii=False)
+                            if ks in existing_keys:
+                                con.execute(
+                                    "UPDATE settings SET value = ? WHERE scope = 'global' AND key = ?",
+                                    (val_str, ks),
+                                )
+                            else:
+                                con.execute(
+                                    "INSERT INTO settings (scope, key, value) VALUES ('global', ?, ?)",
+                                    (ks, val_str),
+                                )
+                    con.commit()
+        finally:
+            con.close()
+
+    # 3. .codex-global-state.json mirror
+    if gs_json.is_file():
+        try:
+            if op_id and snaps is not None:
+                snaps.extend(snapshot_files(op_id, [str(gs_json)]))
+            gs_data = json.loads(gs_json.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(gs_data, dict):
+                gs_json_changes = _upsert_gs_dict(gs_data)
+                if gs_json_changes:
+                    gs_json.write_text(json.dumps(gs_data, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "project_id": pid,
+        "db_added": db_added,
+        "threads_assigned": len(matched_tids),
+        "global_sqlite_changes": gs_db_changes,
+        "global_json_changes": gs_json_changes,
     }

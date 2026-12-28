@@ -17,7 +17,8 @@ from ..journal import _move_to_trash, _restore_file_snapshots, _rmtree_readonly,
 from ..native_sync import backup_sqlite_before_write
 from ..paths import is_subpath, normalize_path, path_key
 from ..registry import load_registry, save_registry, write_local_project_meta
-from .codex_sidebar import _is_inactive_codex_path, prune_codex_sidebar_projects
+from .ag_sidebar import restore_ag_sidebar_project
+from .codex_sidebar import _is_inactive_codex_path, ensure_codex_sidebar_project, prune_codex_sidebar_projects
 from .protobuf_utils import (
     _ag_annotations_dir,
     _ag_conversations_dir,
@@ -420,43 +421,34 @@ def set_project_lifecycle(
         from ..registry import update_project_metadata
         from .relocate_ops import execute_relocate_deep
 
-        harness_base = Path(r"E:\Harness") if Path(r"E:\Harness\Project Directory").is_dir() or Path(r"E:\Harness\Working Directory").is_dir() else Path(r"E:\\")
+        proj_drive = Path(norm_p).drive
+        same_drive_harness = Path(f"{proj_drive}\\Harness") if proj_drive else None
+        if same_drive_harness and (
+            (same_drive_harness / "Project Directory").is_dir() or (same_drive_harness / "Working Directory").is_dir()
+        ):
+            harness_base = same_drive_harness
+        elif Path(r"E:\Harness\Project Directory").is_dir() or Path(r"E:\Harness\Working Directory").is_dir():
+            harness_base = Path(r"E:\Harness")
+        else:
+            harness_base = Path(f"{proj_drive}\\") if proj_drive else Path(r"E:\\")
+
         reg = load_registry()
         rmeta = (reg.get("projects") or {}).get(pk) or {}
         wake_root = rmeta.get("wake_root") or ""
-        if wake_root and str(harness_base).lower() == r"e:\harness":
+        if wake_root and str(harness_base).lower().endswith(r"\harness"):
             wlow = wake_root.lower()
-            if wlow == r"e:\project directory":
-                wake_root = r"E:\Harness\Project Directory"
-            elif wlow == r"e:\working directory":
-                wake_root = r"E:\Harness\Working Directory"
+            if wlow.endswith(r":\project directory"):
+                wake_root = str(harness_base / "Project Directory")
+            elif wlow.endswith(r":\working directory"):
+                wake_root = str(harness_base / "Working Directory")
         if not wake_root:
             parent_name = Path(norm_p).parent.name.lower()
             wake_root = str(harness_base / ("Project Directory" if parent_name == "project directory" else "Working Directory"))
 
-        # Unarchive Antigravity pbtxt annotations (skip live UpdateConversation RPC so LS doesn't overwrite wake URIs)
-        ag_db = cfg.get("harnesses", {}).get("antigravity", {}).get("summaries_db", "")
-        if ag_db and os.path.exists(ag_db):
-            try:
-                con = sqlite3.connect(f"file:{Path(ag_db).as_posix()}?mode=ro", uri=True, timeout=8.0)
-                rows = con.execute("SELECT conversation_id, workspace_uris FROM conversation_summaries").fetchall()
-                con.close()
-                for cid, uris_json in rows:
-                    try:
-                        uris = json.loads(uris_json or "[]")
-                    except Exception:
-                        uris = []
-                    if any(u and is_subpath(normalize_path(u), norm_p) for u in uris):
-                        pbtxt = _ag_annotations_dir(cfg) / f"{cid}.pbtxt"
-                        snaps.extend(snapshot_files(op_id, [str(pbtxt)]))
-                        _update_pbtxt_archived(pbtxt, False)
-            except Exception:
-                pass
-
         target_p = norm_p
         rel_res: dict[str, Any] = {}
         rel_rb = {}
-        in_inactive = norm_p.lower().startswith("e:\\harness\\inactive projects\\") or norm_p.lower().startswith("e:\\inactive projects\\")
+        in_inactive = _is_inactive_codex_path(norm_p)
         if os.path.isdir(norm_p) and in_inactive:
             dst_dir = Path(wake_root) / Path(norm_p).name
             if dst_dir.exists():
@@ -471,28 +463,27 @@ def set_project_lifecycle(
             notes.append(f"物理目录已唤醒调回 {target_p}")
 
         target_pk = path_key(target_p)
-        # Restore parked Antigravity project JSON(s) and update their folderUri
-        ag_park_dir = Path(HUB_ROOT) / "data" / "inactive_ag_projects"
-        ag_proj_dir = Path.home() / ".gemini" / "config" / "projects"
-        restored_ag = 0
-        from .protobuf_utils import _to_file_uri
-        for fname in (rmeta.get("parked_ag_jsons") or []):
-            pfile = ag_park_dir / fname
-            if pfile.is_file():
-                try:
-                    obj = json.loads(pfile.read_text(encoding="utf-8"))
-                    obj["projectResources"] = {"resources": [{"folderUri": _to_file_uri(target_p, encode_colon=True)}]}
-                    ag_proj_dir.mkdir(parents=True, exist_ok=True)
-                    (ag_proj_dir / fname).write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                    pfile.unlink(missing_ok=True)
-                    restored_ag += 1
-                except Exception:
-                    pass
-        if restored_ag:
-            notes.append(f"已恢复 Antigravity 侧边栏项目配置 ({restored_ag})")
+        # Restore Antigravity project JSON, app_storage.json projectsOrder, and summaries DB/pb
+        try:
+            ag_res = restore_ag_sidebar_project(
+                cfg,
+                target_p,
+                label,
+                old_path=norm_p,
+                parked_jsons=rmeta.get("parked_ag_jsons") or [],
+                op_id=op_id,
+                snaps=snaps,
+            )
+            if ag_res.get("restored_jsons") or ag_res.get("app_storage_added") or ag_res.get("unarchived_convs"):
+                notes.append(
+                    f"已恢复 Antigravity 侧边栏项目与 {ag_res.get('unarchived_convs', 0)} 条会话"
+                )
+        except Exception as e:
+            notes.append(f"Antigravity 侧边栏恢复跳过: {e}")
 
-        # Unarchive Codex conversations
+        # Unarchive Codex conversations & re-register project in Codex Desktop sidebar stores
         cx_db = cfg.get("harnesses", {}).get("codex", {}).get("state_db", "")
+        cx_hit_ids: list[str] = []
         if cx_db and os.path.exists(cx_db):
             try:
                 con = sqlite3.connect(cx_db, timeout=8.0)
@@ -501,6 +492,11 @@ def set_project_lifecycle(
                     tid
                     for tid, cwd_val, arch in trows
                     if arch and cwd_val and (is_subpath(normalize_path(cwd_val), norm_p) or is_subpath(normalize_path(cwd_val), target_p))
+                ]
+                cx_hit_ids = [
+                    str(tid)
+                    for tid, cwd_val, _arch in trows
+                    if cwd_val and (is_subpath(normalize_path(cwd_val), norm_p) or is_subpath(normalize_path(cwd_val), target_p))
                 ]
                 if hit_ids:
                     backup_sqlite_before_write(cx_db, tag="wake_proj")
@@ -513,6 +509,15 @@ def set_project_lifecycle(
                 con.close()
             except Exception:
                 pass
+
+        try:
+            cx_sb = ensure_codex_sidebar_project(
+                cfg, target_p, label, thread_ids=cx_hit_ids, op_id=op_id, snaps=snaps
+            )
+            if cx_sb.get("db_added") or cx_sb.get("global_sqlite_changes") or cx_sb.get("global_json_changes"):
+                notes.append(f"已恢复 Codex 侧边栏项目 ({cx_sb.get('threads_assigned', 0)} 条会话归属)")
+        except Exception as e:
+            notes.append(f"Codex 侧边栏恢复跳过: {e}")
 
         # Unarchive DeepSeek sessions & restore workspace in ~/.dsh/storages/workspace.json
         try:
