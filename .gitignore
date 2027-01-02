@@ -11,9 +11,12 @@ studio/dist/
 studio/.vite/
 studio/.studio-data/
 
-# Local runtime state, caches, DBs & secrets
+# Local runtime state, caches, DBs, tools & secrets
 data/
 backups/
+.tmp/
+logs/
+tools/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
@@ -26,8 +29,12 @@ backups/
 *.log
 .DS_Store
 Thumbs.db
-GEMINI_HANDOFF.md
+
+# Local harness state & private memory
 .harness/
+
+# Legacy loose root exports
+GEMINI_HANDOFF.md
 PROJECT_SESSIONS.json
 PROJECT_SESSIONS.md
 PROJECT_SUMMARY.md
